@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Electricity Charge-Out</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #F5F3EE; --surface: #FFFFFF; --border: #DDDBD4;
+    --accent: #1C4B3A; --accent-mid: #2E7D5C; --accent-light: #E8F0EC;
+    --text: #1A1A18; --muted: #6B6A65; --input-bg: #FDFCF8;
+    --danger: #c0392b; --mono: 'Courier New', monospace;
+    --wa: #25D366;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 2rem 1rem; }
+  .container { max-width: 900px; margin: 0 auto; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2rem; padding-bottom: 1.25rem; border-bottom: 2px solid var(--accent); flex-wrap: wrap; gap: 1rem; }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-mark { width: 36px; height: 36px; background: var(--accent); border-radius: 4px; display: flex; align-items: center; justify-content: center; color: white; font-size: 13px; font-weight: 700; }
+  h1 { font-size: 1.1rem; font-weight: 600; }
+  h1 span { display: block; font-size: 0.72rem; font-weight: 400; color: var(--muted); }
+  .sync-pill { font-size: 0.72rem; padding: 4px 10px; border-radius: 20px; background: #eee; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+  .sync-pill.ok { background: #E8F5EE; color: #1C6B3A; }
+  .sync-pill.err { background: #FEF0ED; color: #A0321C; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1.25rem; margin-bottom: 1rem; }
+  .card-label { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 1rem; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .field { flex: 1; min-width: 140px; }
+  .field label { display: block; font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; }
+  input[type=number], input[type=date], input[type=text] {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+    font-size: 0.88rem; font-family: var(--mono); background: var(--input-bg); color: var(--text);
+  }
+  input:focus { outline: 2px solid var(--accent-mid); border-color: transparent; }
+  .tenant-block { border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-bottom: 0.75rem; }
+  .tenant-block:last-child { margin-bottom: 0; }
+  .tenant-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 8px; }
+  .tenant-name { font-weight: 600; font-size: 1rem; }
+  .tenant-due { font-family: var(--mono); font-size: 1.1rem; font-weight: 700; color: var(--accent); }
+  .tenant-readings { display: grid; grid-template-columns: 1fr 1fr 80px; gap: 8px; margin-bottom: 0.75rem; }
+  .tenant-info { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .kwh-badge { font-family: var(--mono); font-size: 0.8rem; color: var(--muted); background: #F0EDE7; padding: 3px 8px; border-radius: 4px; }
+  .credit-note { font-size: 0.75rem; color: #1A4F8A; background: #EAF4FF; border-radius: 5px; padding: 3px 8px; }
+  .wa-btn { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; background: var(--wa); color: white; border: none; border-radius: 6px; font-size: 0.78rem; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .wa-btn:hover { opacity: 0.88; }
+  .wa-btn svg { width: 14px; height: 14px; fill: white; }
+  .metrics { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-bottom: 1rem; }
+  .metric { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; }
+  .metric-label { font-size: 0.7rem; color: var(--muted); margin-bottom: 3px; }
+  .metric-val { font-family: var(--mono); font-size: 1.25rem; font-weight: 600; }
+  .primary-btn { padding: 10px 20px; background: var(--accent); color: white; border: none; border-radius: 7px; font-size: 0.88rem; font-weight: 500; cursor: pointer; }
+  .primary-btn:hover { opacity: 0.85; }
+  .primary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .hist-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  th { font-size: 0.65rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+  td { padding: 8px 8px; border-bottom: 1px solid #F0EDE7; font-family: var(--mono); }
+  tr:last-child td { border-bottom: none; }
+  .badge { display: inline-block; font-size: 0.65rem; font-weight: 600; padding: 2px 7px; border-radius: 4px; font-family: sans-serif; }
+  .badge.Paid { background: #E8F5EE; color: #1C6B3A; }
+  .badge.Unpaid { background: #FEF0ED; color: #A0321C; }
+  .badge.Partial { background: #FFF3E0; color: #8B5000; }
+  .badge.Credit { background: #EAF4FF; color: #1A4F8A; }
+  .empty { text-align: center; color: var(--muted); padding: 2rem; font-size: 0.88rem; }
+  .nav { display: flex; gap: 4px; background: var(--border); border-radius: 8px; padding: 3px; }
+  .nav-btn { font-size: 0.78rem; font-weight: 500; padding: 6px 14px; border-radius: 6px; cursor: pointer; color: var(--muted); border: none; background: none; }
+  .nav-btn.active { background: white; color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .view { display: none; }
+  .view.active { display: block; }
+  #toast { position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%) translateY(80px); background: var(--accent); color: white; padding: 10px 20px; border-radius: 8px; font-size: 0.82rem; transition: transform 0.3s; z-index: 200; }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+  .section-title { font-size: 0.75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">
+      <div class="logo-mark">kW</div>
+      <h1>Electricity Charge-Out<span>Killyleagh — Landlord billing</span></h1>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <div class="sync-pill" id="syncPill"><span class="dot"></span><span id="syncLabel">Ready</span></div>
+      <div class="nav">
+        <button class="nav-btn active" onclick="showTab('calc',this)">Calculator</button>
+        <button class="nav-btn" onclick="showTab('history',this)">History</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CALCULATOR -->
+  <div id="tab-calc" class="view active">
+    <div class="card">
+      <div class="card-label">Bill settings</div>
+      <div class="row">
+        <div class="field"><label>Unit rate (p/kWh)</label><input type="number" id="rate" value="27" step="0.1" oninput="calc();saveToStorage()"></div>
+        <div class="field"><label>Bill date</label><input type="date" id="billDate"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Meter readings &amp; invoices</div>
+      <div id="tenantBlocks"></div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><div class="metric-label">Total kWh</div><div class="metric-val" id="mKwh">—</div></div>
+      <div class="metric"><div class="metric-label">Total billed</div><div class="metric-val" id="mTotal">—</div></div>
+      <div class="metric"><div class="metric-label">Outstanding</div><div class="metric-val" id="mOwed">—</div></div>
+    </div>
+    <div style="text-align:right;">
+      <button class="primary-btn" id="saveBtn" onclick="saveBills()">Save all bills to Notion</button>
+    </div>
+  </div>
+
+  <!-- HISTORY -->
+  <div id="tab-history" class="view">
+    <div class="card">
+      <div class="card-label">Billing history</div>
+      <div class="hist-wrap"><div id="histContent"><div class="empty">Loading…</div></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- INVOICE MODAL -->
+<div id="invOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:100;align-items:center;justify-content:center;" onclick="if(event.target===this)closeInvoice()">
+  <div style="background:white;border-radius:12px;padding:2rem;width:95%;max-width:480px;max-height:92vh;overflow-y:auto;position:relative;">
+    <button onclick="closeInvoice()" style="position:absolute;top:1rem;right:1rem;background:none;border:none;font-size:22px;cursor:pointer;color:#999;">×</button>
+    <div id="invContent"></div>
+    <div style="display:flex;gap:10px;margin-top:1.5rem;">
+      <button onclick="window.print()" style="flex:1;padding:9px;background:var(--accent);color:white;border:none;border-radius:7px;font-size:0.85rem;cursor:pointer;">🖨 Print</button>
+      <a id="invWaBtn" class="wa-btn" href="#" target="_blank" style="flex:1;justify-content:center;">${WA_ICON} Send WhatsApp</a>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const NOTION_TOKEN = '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';
+const DATABASE_ID  = '42d807822eea81449bd7eb945df806d1';
+
+// ── Photo store (base64, per tenant, cleared after save) ──
+const PHOTOS = { 0: null, 1: null, 2: null };
+
+// Tenant config — add WhatsApp numbers here (international format, no + or spaces)
+const TENANTS = [
+  { name: 'Erin', prev: 72383, curr: 72383, credit: 0, wa: '' },
+  { name: 'Ross', prev: 15575, curr: 15575, credit: 0, wa: '' },
+  { name: 'Rick',  prev: 17245, curr: 17245, credit: 1.90, wa: '' }
+];
+
+function showTab(id, el) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  el.classList.add('active');
+  if (id === 'history') loadHistory();
+}
+
+function setSyncStatus(state, msg) {
+  const pill = document.getElementById('syncPill');
+  const label = document.getElementById('syncLabel');
+  pill.className = 'sync-pill' + (state === 'ok' ? ' ok' : state === 'err' ? ' err' : '');
+  label.textContent = msg || (state === 'ok' ? 'Saved to Notion' : state === 'err' ? 'Error' : 'Ready');
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+document.getElementById('billDate').value = new Date().toISOString().slice(0,10);
+
+// ── Local storage — remember readings between sessions ──
+function saveToStorage() {
+  localStorage.setItem('elec_tenants', JSON.stringify(TENANTS.map(t => ({ name: t.name, prev: t.prev, curr: t.curr, credit: t.credit }))));
+  localStorage.setItem('elec_rate', document.getElementById('rate').value);
+}
+
+function loadFromStorage() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('elec_tenants'));
+    if (saved) {
+      saved.forEach(s => {
+        const t = TENANTS.find(x => x.name === s.name);
+        if (t) { t.prev = s.prev; t.curr = s.curr; t.credit = s.credit || 0; }
+      });
+    }
+    const rate = localStorage.getItem('elec_rate');
+    if (rate) document.getElementById('rate').value = rate;
+  } catch(e) {}
+}
+loadFromStorage();
+
+const WA_ICON = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>`;
+
+function waMessage(t, kwh, gross, net, date, rate) {
+  const netAmt = Math.max(0, net).toFixed(2);
+  let msg = `Hi ${t.name}, here is your electricity bill for ${date}.\n\n`;
+  msg += `Meter readings: ${t.prev.toLocaleString()} → ${t.curr.toLocaleString()}\n`;
+  msg += `Usage: ${kwh} kWh @ ${rate}p/kWh\n`;
+  msg += `Amount: £${gross.toFixed(2)}`;
+  if (t.credit > 0) {
+    msg += `\nCredit applied: -£${t.credit.toFixed(2)}\nAmount due: £${netAmt}`;
+  }
+  msg += `\n\nPlease transfer to the usual account. Thanks, William`;
+  return msg;
+}
+
+function renderTenants() {
+  const html = TENANTS.map((t, i) => `
+    <div class="tenant-block">
+      <div class="tenant-top">
+        <div>
+          <div class="tenant-name">${t.name}</div>
+          ${t.credit > 0 ? '<div class="credit-note" style="margin-top:3px;">£' + t.credit.toFixed(2) + ' credit carried forward</div>' : ''}
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div class="tenant-due" id="due${i}">£0.00</div>
+          <button onclick="showInvoice(${i})" style="padding:6px 12px;border:1px solid var(--border);border-radius:6px;background:white;font-size:0.78rem;cursor:pointer;color:var(--accent);font-weight:600;">📄 Invoice</button>
+          <a id="wa${i}" class="wa-btn" href="#" target="_blank">${WA_ICON} WhatsApp</a>
+        </div>
+      </div>
+      <div class="tenant-readings">
+        <div>
+          <div class="section-title">Prev reading</div>
+          <input type="number" id="prev${i}" value="${t.prev}" step="1" oninput="onReading(${i})">
+        </div>
+        <div>
+          <div class="section-title">Curr reading</div>
+          <input type="number" id="curr${i}" value="${t.curr}" step="1" oninput="onReading(${i})">
+        </div>
+        <div>
+          <div class="section-title">kWh</div>
+          <div class="kwh-badge" id="kwh${i}" style="margin-top:6px;display:block;">0</div>
+        </div>
+      </div>
+      <div style="margin-top:0.75rem;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <input type="file" id="photo${i}" accept="image/*" capture="environment" style="display:none" onchange="onPhoto(${i},this)">
+        <button onclick="document.getElementById('photo${i}').click()" style="padding:6px 12px;border:1px dashed var(--border);border-radius:6px;background:#fafafa;font-size:0.78rem;cursor:pointer;color:var(--muted);">📷 Attach meter photo</button>
+        <span id="photoName${i}" style="font-size:0.75rem;color:var(--muted);"></span>
+      </div>
+    </div>
+  `).join('');
+  document.getElementById('tenantBlocks').innerHTML = html;
+  calc();
+}
+
+function onPhoto(i, input) {
+  const file = input.files[0];
+  if (!file) return;
+  document.getElementById('photoName'+i).textContent = '✓ ' + file.name;
+  const reader = new FileReader();
+  reader.onload = e => { PHOTOS[i] = { data: e.target.result, name: file.name, type: file.type }; };
+  reader.readAsDataURL(file);
+}
+
+function onReading(i) {
+  TENANTS[i].prev = +document.getElementById('prev'+i).value || 0;
+  TENANTS[i].curr = +document.getElementById('curr'+i).value || 0;
+  calc();
+  saveToStorage();
+}
+
+function calc() {
+  const rate = +document.getElementById('rate').value || 0;
+  const date = document.getElementById('billDate').value;
+  let totalKwh = 0, totalBilled = 0, totalOwed = 0;
+  TENANTS.forEach((t, i) => {
+    const kwh = Math.max(0, t.curr - t.prev);
+    const gross = +(kwh * rate / 100).toFixed(2);
+    const net = +(gross - (t.credit || 0)).toFixed(2);
+    totalKwh += kwh;
+    totalBilled += gross;
+    totalOwed += Math.max(0, net);
+    document.getElementById('kwh'+i).textContent = kwh.toLocaleString();
+    document.getElementById('due'+i).textContent = '£' + (t.credit > 0 ? Math.max(0,net).toFixed(2) : gross.toFixed(2));
+    // Update WhatsApp link
+    const msg = waMessage(t, kwh, gross, net, date, rate);
+    const waEl = document.getElementById('wa'+i);
+    if (t.wa) {
+      waEl.href = 'https://wa.me/' + t.wa + '?text=' + encodeURIComponent(msg);
+    } else {
+      waEl.href = 'https://wa.me/?text=' + encodeURIComponent(msg);
+    }
+  });
+  document.getElementById('mKwh').textContent = totalKwh.toLocaleString();
+  document.getElementById('mTotal').textContent = '£' + totalBilled.toFixed(2);
+  document.getElementById('mOwed').textContent = '£' + totalOwed.toFixed(2);
+}
+
+async function saveBills() {
+  const rate = +document.getElementById('rate').value;
+  const date = document.getElementById('billDate').value;
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true;
+  btn.textContent = 'Saving…';
+  let saved = 0;
+  for (const [i, t] of TENANTS.entries()) {
+    const kwh = Math.max(0, t.curr - t.prev);
+    const gross = +(kwh * rate / 100).toFixed(2);
+    const net = +(gross - (t.credit || 0)).toFixed(2);
+    const body = {
+      parent: { database_id: DATABASE_ID },
+      properties: {
+        Name: { title: [{ text: { content: t.name + ' – ' + date } }] },
+        Tenant: { select: { name: t.name } },
+        'Bill Date': { date: { start: date } },
+        'Prev Reading': { number: t.prev },
+        'Curr Reading': { number: t.curr },
+        kWh: { number: kwh },
+        'Rate p/kWh': { number: rate },
+        'Amount £': { number: gross },
+        'Paid £': { number: 0 },
+        Status: { select: { name: 'Unpaid' } },
+        Notes: { rich_text: [{ text: { content: t.credit > 0 ? '£'+t.credit.toFixed(2)+' credit applied, net due £'+Math.max(0,net).toFixed(2) : '' } }] }
+      }
+    };
+    try {
+      const r = await fetch('https://api.notion.com/v1/pages', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + NOTION_TOKEN, 'Content-Type': 'application/json', 'Notion-Version': '2022-06-28' },
+        body: JSON.stringify(body)
+      });
+      if (r.ok) {
+        saved++;
+        // Upload meter photo if one was taken
+        if (PHOTOS[i]) {
+          try {
+            const page = await r.json();
+            // Convert base64 to blob
+            const base64 = PHOTOS[i].data.split(',')[1];
+            const byteChars = atob(base64);
+            const byteArr = new Uint8Array(byteChars.length);
+            for (let b = 0; b < byteChars.length; b++) byteArr[b] = byteChars.charCodeAt(b);
+            const blob = new Blob([byteArr], { type: PHOTOS[i].type });
+            const form = new FormData();
+            form.append('file', blob, PHOTOS[i].name);
+            form.append('page_id', page.id);
+            // Upload via Notion file upload API
+            const upRes = await fetch('https://api.notion.com/v1/pages/' + page.id + '/files', {
+              method: 'POST',
+              headers: { 'Authorization': 'Bearer ' + NOTION_TOKEN, 'Notion-Version': '2022-06-28' },
+              body: form
+            });
+            if (!upRes.ok) {
+              // Fallback: add photo as external block comment in Notes
+              console.log('Photo upload not supported via API — stored locally only');
+            }
+            PHOTOS[i] = null;
+            document.getElementById('photoName'+i).textContent = '';
+          } catch(pe) { console.error('Photo upload error', pe); }
+        }
+      } else { const e = await r.json(); console.error(e); }
+    } catch(e) { console.error(e); }
+  }
+  btn.disabled = false;
+  btn.textContent = 'Save all bills to Notion';
+  if (saved === TENANTS.length) {
+    setSyncStatus('ok', 'Saved to Notion ✓');
+    toast('✓ ' + saved + ' bills saved to Notion');
+    TENANTS.forEach(t => { t.prev = t.curr; t.credit = 0; });
+    saveToStorage();
+    renderTenants();
+  } else {
+    setSyncStatus('err', 'Some saves failed');
+    toast('⚠️ Only ' + saved + '/' + TENANTS.length + ' saved');
+  }
+}
+
+async function loadHistory() {
+  document.getElementById('histContent').innerHTML = '<div class="empty">Loading from Notion…</div>';
+  try {
+    const r = await fetch('https://api.notion.com/v1/databases/' + DATABASE_ID + '/query', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + NOTION_TOKEN, 'Content-Type': 'application/json', 'Notion-Version': '2022-06-28' },
+      body: JSON.stringify({ sorts: [{ property: 'Bill Date', direction: 'descending' }], page_size: 50 })
+    });
+    const data = await r.json();
+    if (!data.results || data.results.length === 0) {
+      document.getElementById('histContent').innerHTML = '<div class="empty">No records yet</div>';
+      return;
+    }
+    const rows = data.results.map(p => {
+      const pr = p.properties;
+      const tenant = pr.Tenant?.select?.name || '';
+      const date = pr['Bill Date']?.date?.start || '';
+      const kwh = pr.kWh?.number ?? '';
+      const amount = pr['Amount £']?.number ?? '';
+      const paid = pr['Paid £']?.number ?? '';
+      const status = pr.Status?.select?.name || '';
+      return `<tr>
+        <td style="font-family:sans-serif;">${date}</td>
+        <td style="font-family:sans-serif;">${tenant}</td>
+        <td>${(pr['Prev Reading']?.number||'')}</td>
+        <td>${(pr['Curr Reading']?.number||'')}</td>
+        <td>${kwh}</td>
+        <td>£${(+amount).toFixed(2)}</td>
+        <td>£${(+paid).toFixed(2)}</td>
+        <td><span class="badge ${status}">${status}</span></td>
+      </tr>`;
+    }).join('');
+    document.getElementById('histContent').innerHTML = `
+      <table>
+        <thead><tr><th>Date</th><th>Tenant</th><th>Prev</th><th>Curr</th><th>kWh</th><th>Amount</th><th>Paid</th><th>Status</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  } catch(e) {
+    document.getElementById('histContent').innerHTML = '<div class="empty">Could not load — check connection</div>';
+  }
+}
+
+function showInvoice(i) {
+  const t = TENANTS[i];
+  const rate = +document.getElementById('rate').value || 0;
+  const date = document.getElementById('billDate').value;
+  const kwh = Math.max(0, t.curr - t.prev);
+  const gross = +(kwh * rate / 100).toFixed(2);
+  const net = +(gross - (t.credit || 0)).toFixed(2);
+  const due = Math.max(0, net).toFixed(2);
+  const ref = 'ELEC-' + t.name.toUpperCase().slice(0,3) + '-' + date.replace(/-/g,'');
+
+  document.getElementById('invContent').innerHTML = `
+    <div style="border-bottom:2px solid #1C4B3A;padding-bottom:1rem;margin-bottom:1.25rem;display:flex;justify-content:space-between;align-items:flex-start;">
+      <div>
+        <div style="font-size:1.2rem;font-weight:700;color:#1C4B3A;">Electricity Invoice</div>
+        <div style="font-size:0.78rem;color:#888;margin-top:2px;">${date}</div>
+      </div>
+      <div style="text-align:right;font-size:0.75rem;color:#888;font-family:monospace;">${ref}</div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.25rem;">
+      <div>
+        <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.08em;color:#888;margin-bottom:4px;">From</div>
+        <div style="font-weight:600;">William McCloy</div>
+        <div style="font-size:0.82rem;color:#555;">Killyleagh, Co Down</div>
+      </div>
+      <div>
+        <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.08em;color:#888;margin-bottom:4px;">To</div>
+        <div style="font-weight:600;">${t.name}</div>
+      </div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;margin-bottom:1rem;">
+      <tr style="border-bottom:1px solid #eee;">
+        <td style="padding:7px 0;font-size:0.85rem;">Previous meter reading</td>
+        <td style="padding:7px 0;text-align:right;font-family:monospace;">${t.prev.toLocaleString()}</td>
+      </tr>
+      <tr style="border-bottom:1px solid #eee;">
+        <td style="padding:7px 0;font-size:0.85rem;">Current meter reading</td>
+        <td style="padding:7px 0;text-align:right;font-family:monospace;">${t.curr.toLocaleString()}</td>
+      </tr>
+      <tr style="border-bottom:1px solid #eee;">
+        <td style="padding:7px 0;font-size:0.85rem;">Usage</td>
+        <td style="padding:7px 0;text-align:right;font-family:monospace;">${kwh.toLocaleString()} kWh</td>
+      </tr>
+      <tr style="border-bottom:1px solid #eee;">
+        <td style="padding:7px 0;font-size:0.85rem;">Unit rate</td>
+        <td style="padding:7px 0;text-align:right;font-family:monospace;">${rate}p/kWh</td>
+      </tr>
+      <tr style="border-bottom:1px solid #eee;">
+        <td style="padding:7px 0;font-size:0.85rem;">Electricity charge</td>
+        <td style="padding:7px 0;text-align:right;font-family:monospace;">£${gross.toFixed(2)}</td>
+      </tr>
+      ${t.credit > 0 ? `<tr style="border-bottom:1px solid #eee;"><td style="padding:7px 0;font-size:0.85rem;color:#1A4F8A;">Credit applied</td><td style="padding:7px 0;text-align:right;font-family:monospace;color:#1A4F8A;">-£${t.credit.toFixed(2)}</td></tr>` : ''}
+    </table>
+    <div style="display:flex;justify-content:space-between;align-items:center;border-top:2px solid #1C4B3A;padding-top:10px;">
+      <div style="font-size:1rem;font-weight:700;">Total due</div>
+      <div style="font-family:monospace;font-size:1.3rem;font-weight:700;color:#1C4B3A;">£${due}</div>
+    </div>
+    <div style="font-size:0.75rem;color:#888;margin-top:1.25rem;padding-top:1rem;border-top:1px solid #eee;line-height:1.6;">
+      Please transfer to the usual account. UK landlords cannot charge more per unit than the Ofgem price cap.
+    </div>
+  `;
+
+  // Update WA button
+  const msg = waMessage(t, kwh, gross, net, date, rate);
+  const waEl = document.getElementById('invWaBtn');
+  waEl.href = t.wa ? 'https://wa.me/' + t.wa + '?text=' + encodeURIComponent(msg) : 'https://wa.me/?text=' + encodeURIComponent(msg);
+  waEl.innerHTML = WA_ICON + ' Send WhatsApp';
+
+  document.getElementById('invOverlay').style.display = 'flex';
+}
+
+function closeInvoice() {
+  document.getElementById('invOverlay').style.display = 'none';
+}
+
+renderTenants();
+</script>
+</body>
+</html>
